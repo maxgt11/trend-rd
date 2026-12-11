@@ -76,7 +76,7 @@ kable(ps %>% transmute(Market = market,
                        Weeks = n_weeks,
                        `Zero crossings` = crossings,
                        `Mean net position (% of OI)` = f2(100 * mean_net)),
-      format = "latex", booktabs = TRUE, align = "lcccc",
+            format = "latex", booktabs = TRUE, linesep = "", align = "lcccc",
       caption = "Markets in the weekly panel")
 ```
 
@@ -107,11 +107,12 @@ include_graphics(here("output", "figures", "rd_first_stage.png"))
 ```{r tab-first-stage}
 rd_table(fs,
          c("Change in net position, next week",
-  "Change in net position, clustered by market",
-  "Level of net position",
-  "Level of net position, clustered by market",
-  "Level of net position, demeaned by market",
-  "Change in net position, 3-month signal")
+           "Change in net position, clustered by market",
+           "Level of net position",
+           "Level of net position, clustered by market",
+           "Level of net position, demeaned by market",
+           "Change in net position, 3-month signal"),
+         "Discontinuity in managed-money positions at the zero cutoff (percentage points of open interest)")
 ```
 
 The figure also shows something interesting away from the cutoff. When the 12-month return is very negative, managed money tends to add to its net position the next week, and when it's very positive, managed money tends to cut its position. So next-week trading actually goes against long trends. One explanation is that funds using faster signals have already built their positions by the time the 12-month return gets large, and are taking some profits.
@@ -139,7 +140,7 @@ The density test doesn't find any bunching of the running variable at zero (p = 
 
 ```{r tab-balance}
 rd_table(bal, c("Ex-ante volatility (annualized)", "Log open interest"),
-         "Balance of predetermined variables at the zero cutoff")
+         "Balance of predetermined variables at the zero cutoff", digits = 3)
 ```
 
 ```{r tab-placebo}

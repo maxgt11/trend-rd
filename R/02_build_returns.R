@@ -1,7 +1,7 @@
 # 02_build_returns.R
 # Cleans raw Yahoo prices and builds daily log returns.
-# Yahoo's front-month series is not roll-adjusted; the roll-bias check script
-# measures how much that matters. One exception: a non-positive price
+# Yahoo's front-month series is not roll-adjusted; the report discusses this as a
+# limitation. One exception: a non-positive price
 # (crude, 2020-04-20) makes the log return undefined, so returns touching it are dropped.
 
 source(here::here("R", "00_config.R"))
@@ -28,7 +28,7 @@ message("Rows with non-positive prices: ", sum(rets$close <= 0))
 
 saveRDS(rets, here("data", "processed", "daily_returns.rds"))
 
-# Data summary table for the presentation
+# Data summary table
 data_summary <- rets %>%
   group_by(market) %>%
   summarise(start    = min(date),

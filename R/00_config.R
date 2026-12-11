@@ -24,9 +24,8 @@ MARKET_START <- c(platinum = "2010-01-01")
 # Annualization (MOP 2012)
 TRADING_DAYS <- 261
 
-# Ex-ante volatility (used for vol-scaled running variable and balance checks)
+# Ex-ante volatility (used in the balance checks)
 VOL_COM    <- 60     # center of mass of EWMA weights, in days
-TARGET_VOL <- 0.40
 
 # --- CFTC Disaggregated Commitments of Traders (futures only, weekly, as of Tuesday) ---
 CFTC_URL   <- "https://www.cftc.gov/files/dea/history/"
