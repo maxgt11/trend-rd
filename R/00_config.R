@@ -27,3 +27,24 @@ TRADING_DAYS <- 261
 # Ex-ante volatility (used for vol-scaled running variable and balance checks)
 VOL_COM    <- 60     # center of mass of EWMA weights, in days
 TARGET_VOL <- 0.40
+
+# --- CFTC Disaggregated Commitments of Traders (futures only, weekly, as of Tuesday) ---
+CFTC_URL   <- "https://www.cftc.gov/files/dea/history/"
+CFTC_FILES <- c("fut_disagg_txt_hist_2006_2016.zip",
+                paste0("fut_disagg_txt_", 2017:2026, ".zip"))
+CFTC_DIR   <- here("data", "raw", "cftc")
+
+# CFTC contract market codes for each Yahoo market.
+# Verified by the name table that 04_download_cftc.R writes (output/tables/cftc_markets.csv).
+# Brent excluded: CFTC covers only NYMEX's small Brent contract (from 2011);
+# most Brent speculation trades on ICE Futures Europe, which the CFTC does not report.
+CFTC_CODES <- c(
+  crude = "067651", natgas = "023651", heatoil = "022651", rbob = "111659",
+  gold = "088691", silver = "084691", platinum = "076651", copper = "085692",
+  corn = "002602", wheat = "001602", soybeans = "005602", soymeal = "026603", soyoil = "007601",
+  coffee = "083731", cocoa = "073732", sugar = "080732", cotton = "033661",
+  cattle = "057642", hogs = "054642"
+)
+
+# --- RD panel ---
+LOOKBACK_DAYS <- 364   # trailing 52-week window for the trend signal

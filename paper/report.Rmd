@@ -1,0 +1,171 @@
+---
+title: "Do Trend Followers Move Commodity Futures Markets? A Regression Discontinuity at the 12-Month Trend Signal"
+author: "Max Garcia-Tunon"
+date: "STAT 5200, December 2026"
+output:
+  pdf_document:
+    number_sections: true
+header-includes:
+  - \usepackage{booktabs}
+  - \usepackage{float}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE,
+                      fig.align = "center", out.width = "85%", fig.pos = "H")
+library(here)
+library(dplyr)
+library(knitr)
+
+tab   <- function(f) read.csv(here("output", "tables", paste0(f, ".csv")))
+fs    <- tab("rd_first_stage")
+rf    <- tab("rd_returns")
+dens  <- tab("rd_density")
+bal   <- tab("rd_balance")
+plac  <- tab("rd_placebo")
+bw    <- tab("rd_bandwidths")
+cont  <- tab("rd_contemporaneous")
+ps    <- tab("panel_summary")
+panel <- readRDS(here("data", "processed", "rd_panel.rds"))
+
+f2 <- function(x) formatC(x, format = "f", digits = 2)
+f3 <- function(x) formatC(x, format = "f", digits = 3)
+ci <- function(d, i) paste0("[", f2(d$ci_low[i]), ", ", f2(d$ci_high[i]), "]")
+
+n_weeks  <- sum(ps$n_weeks)
+n_cross  <- sum(ps$crossings)
+sd_flow  <- sd(100 * panel$d_net_fwd, na.rm = TRUE)
+sd_ret1  <- sd(100 * panel$r1w_fwd, na.rm = TRUE)
+mean_vol <- mean(panel$sigma, na.rm = TRUE)
+
+rd_table <- function(d, labels, caption) {
+  kable(data.frame(Specification     = labels,
+                   Estimate          = f2(d$estimate),
+                   `95% CI (robust)` = paste0("[", f2(d$ci_low), ", ", f2(d$ci_high), "]"),
+                   `p-value`         = f3(d$p_robust),
+                   Bandwidth         = f3(d$bandwidth),
+                   `Eff. N`          = format(d$n_eff, big.mark = ","),
+                   check.names = FALSE),
+        format = "latex", booktabs = TRUE, caption = caption, align = "lccccr")
+}
+```
+
+# Introduction
+
+Time series momentum is one of the most studied strategies in futures markets. Moskowitz, Ooi and Pedersen (2012) show that a market's return over the past 12 months predicts its return over the next month, and that a simple rule (go long when the trailing 12-month return is positive, short when it is negative) earns strong risk-adjusted returns across asset classes. Hurst, Ooi and Pedersen (2017) find the same pattern over more than a century of data. Managed futures funds, also called commodity trading advisors, follow versions of this rule and manage a large amount of capital.
+
+That raises a natural question. If enough money follows the same rule, a market whose trailing 12-month return crosses zero should see a coordinated wave of buying or selling by these funds. If the wave is large enough, it could also move prices. Answering this with ordinary time series regressions is hard, because positions and prices move together for many reasons. Prices that rise attract speculators, and speculators who buy can push prices up. Studies of CFTC position data, such as Büyükşahin and Harris (2011) for crude oil, find that speculative positions tend to follow price changes, which is exactly the reverse causality problem.
+
+This paper uses the mechanics of the strategy itself as a source of variation. The rule changes sign exactly when the trailing return crosses zero, while nothing else about a market should change discontinuously at that point. Markets with a trailing return just above zero and just below zero should be otherwise comparable. That makes the zero crossing a natural cutoff for a regression discontinuity (RD) design. The first stage asks whether managed-money positions jump at the cutoff, and the reduced form asks whether returns jump.
+
+I find no evidence of a discontinuity in either. Using a weekly panel of `r nrow(ps)` commodity futures markets from 2006 to 2026, the jump in next-week position changes at the cutoff is `r f2(fs$estimate[1])` percentage points of open interest, with a robust 95% confidence interval of `r ci(fs, 1)`. The jump in one-week forward returns is `r f2(rf$estimate[1])` percent, with an interval of `r ci(rf, 1)`. These estimates are precise relative to normal week-to-week variation, so the result is a well-identified null and not just a noisy one. Positions do line up with the trend on average, but they move smoothly through the cutoff. This is consistent with trend followers blending many signals and sizing positions continuously, so that no single threshold triggers a large coordinated trade.
+
+# Data
+
+**Prices.** Daily settlement prices for front-month futures come from Yahoo Finance, using the same snapshot as my replication of Moskowitz, Ooi and Pedersen (2012). The sample covers 20 commodities across energy, metals, grains, softs and livestock. Platinum starts in 2010 because Yahoo is missing about half of its trading days before then. Returns are daily log returns, with the one negative crude oil price in April 2020 dropped because its log return is undefined.
+
+**Positions.** Weekly positions come from the CFTC's Disaggregated Commitments of Traders reports (futures only), which give long, short and spread positions for each trader category as of each Tuesday. I use the managed-money category, which includes commodity trading advisors and other hedge funds. For each market and week, the net position is managed-money long minus short contracts, divided by total open interest, so it is comparable across markets. Brent crude is dropped because the CFTC only covers a small NYMEX Brent contract starting in 2011, while most Brent speculation trades on ICE in London.
+
+**Panel.** The final panel has one row per market per CFTC report date. It contains `r format(n_weeks, big.mark = ",")` market-weeks across `r nrow(ps)` markets, with `r format(n_cross, big.mark = ",")` weeks in which the trailing 12-month return changed sign. Table 1 lists the markets.
+
+```{r panel-table}
+kable(ps %>% transmute(Market = market,
+                       Start = start,
+                       Weeks = n_weeks,
+                       `Zero crossings` = crossings,
+                       `Mean net position (% of OI)` = f2(100 * mean_net)),
+      format = "latex", booktabs = TRUE, align = "lcccc",
+      caption = "Markets in the weekly panel")
+```
+
+# Empirical Strategy
+
+For market $s$ and report date $t$, the running variable is the trailing 52-week log return,
+$$r_{s,t} = \log P_{s,t} - \log P_{s,t-52},$$
+and treatment is $D_{s,t} = 1\{r_{s,t} \geq 0\}$. The main outcome is the change in the managed-money net position from this report to the next one, $\Delta \text{Net}_{s,t+1}$, measured in percentage points of open interest. Using the next report means the outcome is measured after the signal is known, so the position change cannot have caused the crossing. I also look at the level of the net position, and at log returns over the next one and four weeks.
+
+I estimate the jump at the cutoff with a local linear regression on each side,
+$$Y_{s,t} = \alpha + \tau D_{s,t} + \beta_1 r_{s,t} + \beta_2 D_{s,t} r_{s,t} + \varepsilon_{s,t}, \qquad |r_{s,t}| \leq h,$$
+with triangular kernel weights, the MSE-optimal bandwidth $h$, and robust bias-corrected confidence intervals from Calonico, Cattaneo and Titiunik (2014). The coefficient $\tau$ is the discontinuity. Standard errors are clustered by week because all markets share the same weekly shocks, and I also report versions clustered by market.
+
+The identifying assumption is that expected outcomes are continuous in $r_{s,t}$ at zero, so that any jump comes from the change in the trading signal. Nobody can precisely control a market's 12-month return, so sorting around the cutoff is not a concern. I check this with a density test (Cattaneo, Jansson and Ma, 2020), balance tests on predetermined variables, placebo cutoffs and alternative bandwidths.
+
+The original plan was a fuzzy RD, using the jump in returns divided by the jump in positions to estimate price impact per unit of trend-follower flow. Because the first stage turns out to be close to zero, that ratio is not informative, and I report the first stage and reduced form separately.
+
+# Results
+
+## Positions
+
+Figure 1 plots average next-week position changes in bins of the 12-month return, with linear fits on each side of the cutoff. There is no visible jump at zero. Table 2 confirms this. The estimated discontinuity is `r f2(fs$estimate[1])` percentage points with a 95% interval of `r ci(fs, 1)`, and it barely changes when standard errors are clustered by market. For comparison, the standard deviation of weekly position changes in the panel is `r f2(sd_flow)` percentage points, so the interval rules out jumps larger than a small fraction of a typical week's move. Using a shorter 3-month return as the running variable gives the same result.
+
+```{r fig-first-stage, fig.cap = "Next-week change in managed-money net position by trailing 12-month return. Dots are binned means; lines are linear fits within the optimal bandwidth."}
+include_graphics(here("output", "figures", "rd_first_stage.png"))
+```
+
+```{r tab-first-stage}
+rd_table(fs,
+         c("Change in net position, next week",
+           "  Clustered by market",
+           "Level of net position",
+           "  Clustered by market",
+           "  Demeaned by market",
+           "Change in net position, 3-month signal"),
+         "Discontinuity in managed-money positions at the zero cutoff (percentage points of open interest)")
+```
+
+The figure also shows a pattern away from the cutoff. When the 12-month return is strongly negative, managed money tends to add to its net position the following week, and when it is strongly positive, managed money tends to reduce it. So next-week flows lean against long trends. One explanation is that funds using faster signals have already built their positions by the time the 12-month return is large, and are trimming or taking profits.
+
+The level of the net position at first looks like it jumps by `r f2(fs$estimate[3])` percentage points (p = `r f3(fs$p_robust[3])`). This result does not hold up. Positions are very persistent within a market, and average positions differ a lot across markets. Clustering by market widens the interval to `r ci(fs, 4)`, and removing each market's average level shrinks the estimate to `r f2(fs$estimate[5])` with an interval of `r ci(fs, 5)`. The original estimate reflects which markets happen to sit just above zero, not a change in positions at the cutoff.
+
+Finally, the same-week change in positions, which is measured over the week in which a crossing often happens, shows a discontinuity of `r f2(cont$estimate[1])` with an interval of `r ci(cont, 1)`. This version is less clean, because funds' own buying during the week could push the trailing return over zero, but it also shows no jump.
+
+## Returns
+
+Figure 2 and Table 3 show the reduced form. One-week forward returns jump by `r f2(rf$estimate[1])` percent at the cutoff (`r ci(rf, 1)`), and four-week returns by `r f2(rf$estimate[2])` percent (`r ci(rf, 2)`). The standard deviation of weekly returns in the panel is `r f2(sd_ret1)` percent, so these intervals rule out economically meaningful price pressure at the cutoff.
+
+```{r fig-returns, fig.cap = "Four-week forward log return by trailing 12-month return. Dots are binned means; lines are linear fits within the optimal bandwidth."}
+include_graphics(here("output", "figures", "rd_returns.png"))
+```
+
+```{r tab-returns}
+rd_table(rf, c("1-week forward return", "4-week forward return"),
+         "Discontinuity in forward returns at the zero cutoff (percent)")
+```
+
+## Validity and robustness
+
+The density test finds no bunching of the running variable at zero (p = `r f3(dens$p_value[1])`). Table 4 tests whether predetermined variables jump at the cutoff. Log open interest is balanced. Ex-ante volatility is `r f3(bal$estimate[1])` higher just above the cutoff (p = `r f3(bal$p_robust[1])`), which is small relative to an average annualized volatility of `r f2(mean_vol)`. Since it is one of two balance tests and right at the 5% level, I don't think it affects the conclusions. Table 5 shows that placebo cutoffs at ±0.1 and ±0.2 give no discontinuities, and that the demeaned level result stays insignificant at half and double the optimal bandwidth.
+
+```{r tab-balance}
+rd_table(bal, c("Ex-ante volatility (annualized)", "Log open interest"),
+         "Balance of predetermined variables at the zero cutoff")
+```
+
+```{r tab-placebo}
+rd_table(bind_rows(plac, bw),
+         c("Placebo cutoff at -0.2", "Placebo cutoff at -0.1",
+           "Placebo cutoff at 0.1", "Placebo cutoff at 0.2",
+           "Half the optimal bandwidth", "Optimal bandwidth",
+           "Double the optimal bandwidth"),
+         "Placebo cutoffs and bandwidth sensitivity (net position demeaned by market). Robust bias-corrected intervals are centered on the bias-corrected estimate, so the conventional estimate can fall outside them.")
+```
+
+All code and documentation to reproduce these results are at https://github.com/maxgt11/trend-rd. Running `run_all.R` downloads or loads the raw data, rebuilds every table and figure, and renders this report.
+
+# Conclusion
+
+I find no evidence that the zero crossing of the trailing 12-month return, the signal at the center of time series momentum, causes a discrete change in managed-money positions or prices in commodity futures. The estimates are precise enough to rule out large effects, so the result is informative and not just underpowered. Positions line up with trends on average, but they adjust smoothly, which suggests that trend followers do not trade as one coordinated block at this threshold.
+
+There are several limitations. First, the running variable is measured with error. Yahoo's front-month series is not adjusted for contract rolls, so my 12-month return differs from the one funds actually compute. Error in the running variable blurs a sharp cutoff and could hide a real but small jump. Second, the CFTC managed-money category includes many funds that are not trend followers, which dilutes any response. Third, real trend followers blend several lookback windows and scale positions by signal strength, so a single 12-month threshold may never have been a strong trigger. A natural extension would use a blended multi-horizon signal, properly rolled futures data, and position data closer to the fund level. Finally, the results cover 2006 to 2026 and commodity futures only, and may not apply to other periods or asset classes.
+
+# References
+
+Büyükşahin, B., and J. H. Harris (2011). Do speculators drive crude oil futures prices? *The Energy Journal* 32(2), 167–202.
+
+Calonico, S., M. D. Cattaneo, and R. Titiunik (2014). Robust nonparametric confidence intervals for regression-discontinuity designs. *Econometrica* 82(6), 2295–2326.
+
+Cattaneo, M. D., M. Jansson, and X. Ma (2020). Simple local polynomial density estimators. *Journal of the American Statistical Association* 115(531), 1449–1455.
+
+Hurst, B., Y. H. Ooi, and L. H. Pedersen (2017). A century of evidence on trend-following investing. *Journal of Portfolio Management* 44(1), 15–29.
+
+Moskowitz, T. J., Y. H. Ooi, and L. H. Pedersen (2012). Time series momentum. *Journal of Financial Economics* 104(2), 228–250.
