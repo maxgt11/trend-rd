@@ -48,3 +48,8 @@ CFTC_CODES <- c(
 
 # --- RD panel ---
 LOOKBACK_DAYS <- 364   # trailing 52-week window for the trend signal
+
+# Folders the scripts write to. data/processed is git-ignored, so it doesn't exist on a fresh clone.
+for (d in c(here("data", "processed"), here("output", "tables"), here("output", "figures"))) {
+  dir.create(d, recursive = TRUE, showWarnings = FALSE)
+}
